@@ -55,19 +55,19 @@ class ClusterEmbedding(nn.Module):
         """
 
         cluster = higher_label_gt
-        if cluster == 2:
+        if cluster == 0:
             new_embedding = self.bert_encoder_calc(input_ids=token_ids, attention_mask=atten_mask)
             projected_cls = new_embedding.last_hidden_state[:, 0, :]
             sub_cluster = self.classifier_calc(projected_cls)
-        elif cluster == 3:
+        elif cluster == 1:
             new_embedding = self.bert_encoder_stenosis(input_ids=token_ids, attention_mask=atten_mask)
             projected_cls = new_embedding.last_hidden_state[:, 0, :]
             sub_cluster = self.classifier_stenosis(projected_cls)
-        elif cluster == 9:
+        elif cluster == 2:
             new_embedding = self.bert_encoder_myo(input_ids=token_ids, attention_mask=atten_mask)
             projected_cls = new_embedding.last_hidden_state[:, 0, :]
             sub_cluster = self.classifier_myo(projected_cls)
-        elif cluster == 11:
+        elif cluster == 3:
             new_embedding = self.bert_encoder_aorta_tp(input_ids=token_ids, attention_mask=atten_mask)
             projected_cls = new_embedding.last_hidden_state[:, 0, :]
             sub_cluster = self.classifier_aorta_tp(projected_cls)
