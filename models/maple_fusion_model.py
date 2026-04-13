@@ -122,7 +122,7 @@ class FuseImagesReports3D(nn.Module):
                                 dropout=0.1
                             )
     
-    def forward(self, sub_labels_gt:torch.tensor, higher_labels_gt:torch.tensor, image:torch.tensor, seg_ca:torch.tensor, seg_hc:torch.tensor, all_tokens_real_report:torch.tensor, all_attn_mask_real_report:torch.tensor, codebooks:list, augment:bool) -> torch.tensor: 
+    def forward(self, higher_labels_gt:torch.tensor, image:torch.tensor, seg_ca:torch.tensor, seg_hc:torch.tensor, tokens_report:torch.tensor, attn_mask_report:torch.tensor, codebooks:list, augment:bool) -> torch.tensor: 
         """
         Computes the finding dependent embeddings of the image patches as well as the sentence embeddings for the report.
 
@@ -132,30 +132,21 @@ class FuseImagesReports3D(nn.Module):
             image (torch.tensor): The image from which embeddings should be generated.
             seg_ca (torch.tensor): The segmentation of the coronary arteries.
             seg_hc (torch.tensor): The segmentation of the heartchambers, aorta, pulmonary trunk and myocardium.
-            all_tokens_real_report (torch.tensor): The tokens of the corresponding report split into sentences.
-            all_attn_mask_real_report (torch.tensor): The attention mask of the corresponding report split into sentences.
+            all_tokens_report (torch.tensor): The tokens of the corresponding report split into sentences.
+            all_attn_mask_report (torch.tensor): The attention mask of the corresponding report split into sentences.
             augment (bool): Indicates if the patches of the image should be augmented when encoded.
 
         Returns: 
             embeddings_patches (dict): The embeddings of each of patches split into findings.
-            cls_embeddings_report_lower (torch.tensor): The embeddings of each sentence in the report.
             higher_labels (list): The new higher labels of the sentences after filtering.
             sub_labels (list): The predicted sub labels for each sentence.
-            new_sub_labels_gt (list): The new true sub labels of the sentences after filtering.
         """
-        j = 0
-        single_img = image[j,::,::,::,::].unsqueeze(0)
-        single_seg_ca = seg_ca[j,::,::,::].unsqueeze(0)
-        single_seg_hc = seg_hc[j,::,::,::].unsqueeze(0)
-        current_org_image = single_img
-        tokens_real_report = all_tokens_real_report[j,::,::]
-        attn_mask_real_report = all_attn_mask_real_report[j,::,::]
         embeddings_patches = {'calc':[],
                                 'stenosis':[],
                                 'myo':[],
                                 'aorta_tp':[]}                  
         with torch.no_grad():
-            z_ca, z_aorta_tp, z_myo = self.image_encoding(single_img, single_seg_ca, single_seg_hc, augment)
+            z_ca, z_aorta_tp, z_myo = self.image_encoding(image, seg_ca, seg_hc, augment)
         calc_proj = self.calc_projection(z_ca.unsqueeze(0).to('cuda'))  # 1 x num_patches x 768 -> 1x768
         embeddings_patches['calc'] = calc_proj
         sten_proj = self.stenosis_projection(z_ca.unsqueeze(0).to('cuda'))
@@ -166,26 +157,23 @@ class FuseImagesReports3D(nn.Module):
         embeddings_patches['aorta_tp'] = aorta_tp_proj
 
 
-        cls_embeddings_report_lower_projected = []
+        cls_embeddings_report_lower = []
         cls_embeddings_report_lower = []
         higher_labels = []
         sub_labels = []
-        new_sub_labels_gt = []
-        for k in range(tokens_real_report.size(0)):
-            tokens_sentence = tokens_real_report[k,::].unsqueeze(0)
-            attn_mask_sentence = attn_mask_real_report[k,::].unsqueeze(0)
+        for k in range(tokens_report.size(0)):
+            tokens_sentence = tokens_report[k,::].unsqueeze(0)
+            attn_mask_sentence = attn_mask_report[k,::].unsqueeze(0)
             higher_label_gt = higher_labels_gt[k]
             if (attn_mask_sentence != 0.0).any():
                 with torch.no_grad():
                     sub_cluster, cls_embedding_lower = self.reports_encoding(tokens_sentence.to('cuda'), attn_mask_sentence.to('cuda'), higher_label_gt)
-                if higher_label_gt != 0 and higher_label_gt != 6 and higher_label_gt != 4 and higher_label_gt != 5 and higher_label_gt != 7:
-                    sub_labels.append(sub_cluster)
-                    higher_labels.append(higher_label_gt)
-                    cls_embeddings_report_lower.append(cls_embedding_lower)
-                    new_sub_labels_gt.append(sub_labels_gt[k])
+                sub_labels.append(sub_cluster)
+                higher_labels.append(higher_label_gt)
+                cls_embeddings_report_lower.append(cls_embedding_lower)
         if len(cls_embeddings_report_higher) > 0:
             cls_embeddings_report_lower = torch.cat(cls_embeddings_report_lower, dim=0)
 
-            return embeddings_patches, cls_embeddings_report_lower, higher_labels, sub_labels, new_sub_labels_gt
+            return embeddings_patches, cls_embeddings_report_lower, higher_labels, sub_labels
         else:
-            return None, None, None, None, None
+            return None, None, None, None
