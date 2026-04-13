@@ -1,0 +1,6 @@
+num_epochs: 200
+lr: 0.00001
+wd: 0.0001
+batch_size: 32
+alpha: 1.0 
+beta: 0.1
