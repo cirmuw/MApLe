@@ -159,21 +159,32 @@ def encode_in_batches(encoder, patches, batch_size=32, device='cuda', max_recons
         patches (torch.tensor): The patches that should be embedded.
         batch_size (int): The batch size that is utilized.
         device (str): 'cuda' or 'cpu'.
+        max_recons (int): The maximum number of reconstructions that is generated.
     
     Returns:
         zs (torch.tensor): The embeddings.
+        recons (torch.tensor): The reconstructed patches.
+        selected_patches (torch.tensor): The selected patches.
     """
     n_patches = patches.shape[0]
+    if n_patches > max_recons:
+        recon_indices = torch.randperm(n_patches)[:max_recons]
+    else:
+        recon_indices = torch.arange(n_patches)
+    recons = []
     zs = []
-    for start in range(0, n_patches, batch_size):
-        end = min(start + batch_size, patches.shape[0])
-        batch = patches[start:end]
-        z = encoder(batch.to(device))
+    selected_patches = patches[recon_indices]
+    for start in range(0, selected_patches.shape[0], batch_size):
+        end = min(start + batch_size, selected_patches.shape[0])
+        batch = selected_patches[start:end]
+        recon, z = encoder(batch.to(device))
+        recons.append(recon)
         zs.append(z.cpu())
         torch.cuda.empty_cache()
     zs = torch.cat(zs, dim=0)
+    recons = torch.cat(recons, dim=0)
 
-    return zs
+    return zs, recons, selected_patches
 
 
 class SmallPatchEncoder(nn.Module):
@@ -235,11 +246,45 @@ class SmallPatchEncoder(nn.Module):
             bottleneck_size = x.numel()
 
         self.fc_mu = nn.Linear(bottleneck_size, z_dim)
+        self.fc_dec = nn.Linear(z_dim, bottleneck_size)
+
+        dec_layers = []
+        in_channels = self.bottleneck_shape[0]
+        out_channels = in_channels // 2
+
+        for s in reversed(strides):
+            dec_layers.append(
+                nn.ConvTranspose3d(
+                    in_channels,
+                    out_channels,
+                    kernel_size=3,
+                    stride=s,
+                    padding=1,
+                    output_padding=1 if s == 2 else 0
+                )
+            )
+            dec_layers.append(nn.BatchNorm3d(out_channels))
+            dec_layers.append(nn.LeakyReLU(0.2, inplace=True))
+            in_channels = out_channels
+            out_channels = max(out_channels // 2, base_channels)
+
+        self.decoder = nn.Sequential(*dec_layers)
+        self.dec_final = nn.Conv3d(base_channels, 1, kernel_size=3, padding=1)
 
 
     def encode(self, x):
         x = self.encoder(x)
         return self.fc_mu(x.view(x.size(0), -1))
+
+    def decode(self, z):
+        B = z.size(0)
+        x = self.fc_dec(z)
+        x = x.view(B, *self.bottleneck_shape)
+        x = self.decoder(x)
+        x = torch.sigmoid(self.dec_final(x))
+        if x.shape[-1] != self.ps:
+            x = F.interpolate(x, size=(self.ps,) * 3, mode="trilinear")
+        return x
 
     def forward(self, x):
         """
@@ -253,7 +298,8 @@ class SmallPatchEncoder(nn.Module):
             z (torch.tensor): The embedded patches.
         """
         z = self.encode(x)
-        return z
+        x_rec = self.decode(z)
+        return x_rec, z
 
 class ImageEncoder(nn.Module):
     """
@@ -327,8 +373,8 @@ class ImageEncoder(nn.Module):
         patches_myo = patches_myo.unsqueeze(1)
         patches_myo = patches_myo.float()
 
-        z_ca = encode_in_batches(self.ca_encoder, patches_ca, batch_size=16) 
-        z_aorta_tp = encode_in_batches(self.aorta_tp_encoder, patches_aorta_tp, batch_size=16)
-        z_myo = encode_in_batches(self.myo_encoder, patches_myo, batch_size=16)
+        z_ca, recons_ca, patches_ca = encode_in_batches(self.ca_encoder, patches_ca, batch_size=16) 
+        z_aorta_tp, recon_aorta_tp, patches_aorta_tp = encode_in_batches(self.aorta_tp_encoder, patches_aorta_tp, batch_size=16)
+        z_myo, recons_myo, patches_myo = encode_in_batches(self.myo_encoder, patches_myo, batch_size=16)
 
-        return z_ca, z_aorta_tp, z_myo
+        return z_ca, z_aorta_tp, z_myo, recons_ca, recon_aorta_tp, recons_myo, patches_ca, patches_aorta_tp, patches_myo
