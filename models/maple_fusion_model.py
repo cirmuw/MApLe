@@ -28,7 +28,7 @@ class TransformerWithAttentionPooling(nn.Module):
         """
         super().__init__()
 
-        self.pos_emb = nn.Parameter(torch.randn(1, 512, embed_dim))  
+        self.pos_emb = nn.Parameter(torch.randn(1, 1024, embed_dim))  
 
         encoder_layer = nn.TransformerEncoderLayer(
             d_model=embed_dim,
@@ -146,7 +146,7 @@ class FuseImagesReports3D(nn.Module):
                                 'myo':[],
                                 'aorta_tp':[]}                  
         with torch.no_grad():
-            z_ca, z_aorta_tp, z_myo = self.image_encoding(image, seg_ca, seg_hc, augment)
+            z_ca, z_aorta_tp, z_myo = self.image_encoding(image, seg_ca, seg_hc, augment,decode=False)
         calc_proj = self.calc_projection(z_ca.unsqueeze(0).to('cuda'))  # 1 x num_patches x 768 -> 1x768
         embeddings_patches['calc'] = calc_proj
         sten_proj = self.stenosis_projection(z_ca.unsqueeze(0).to('cuda'))
@@ -157,7 +157,6 @@ class FuseImagesReports3D(nn.Module):
         embeddings_patches['aorta_tp'] = aorta_tp_proj
 
 
-        cls_embeddings_report_lower = []
         cls_embeddings_report_lower = []
         higher_labels = []
         sub_labels = []
@@ -171,7 +170,7 @@ class FuseImagesReports3D(nn.Module):
                 sub_labels.append(sub_cluster)
                 higher_labels.append(higher_label_gt)
                 cls_embeddings_report_lower.append(cls_embedding_lower)
-        if len(cls_embeddings_report_higher) > 0:
+        if len(cls_embeddings_report_lower) > 0:
             cls_embeddings_report_lower = torch.cat(cls_embeddings_report_lower, dim=0)
 
             return embeddings_patches, cls_embeddings_report_lower, higher_labels, sub_labels
