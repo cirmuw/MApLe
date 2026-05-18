@@ -150,7 +150,7 @@ class ResBlock3D(nn.Module):
     def forward(self, x):
         return self.activation(x + self.block(x))
 
-def encode_in_batches(encoder, patches, batch_size=32, device='cuda', max_recons=150):
+def encode_in_batches(encoder, patches, batch_size=32, device='cuda', max_recons=100,decode=False):
     """
     Encodes patches in batches.
 
@@ -167,23 +167,24 @@ def encode_in_batches(encoder, patches, batch_size=32, device='cuda', max_recons
         selected_patches (torch.tensor): The selected patches.
     """
     n_patches = patches.shape[0]
-    if n_patches > max_recons:
+    recon_indices = torch.arange(n_patches)
+    if decode and n_patches > max_recons:
         recon_indices = torch.randperm(n_patches)[:max_recons]
-    else:
-        recon_indices = torch.arange(n_patches)
     recons = []
     zs = []
     selected_patches = patches[recon_indices]
     for start in range(0, selected_patches.shape[0], batch_size):
         end = min(start + batch_size, selected_patches.shape[0])
         batch = selected_patches[start:end]
-        recon, z = encoder(batch.to(device))
+        recon, z = encoder(batch.to(device),decode)
         recons.append(recon)
         zs.append(z.cpu())
         torch.cuda.empty_cache()
     zs = torch.cat(zs, dim=0)
-    recons = torch.cat(recons, dim=0)
-
+    if decode:
+        recons = torch.cat(recons, dim=0)
+    else:
+        recons = selected_patches
     return zs, recons, selected_patches
 
 
@@ -286,7 +287,7 @@ class SmallPatchEncoder(nn.Module):
             x = F.interpolate(x, size=(self.ps,) * 3, mode="trilinear")
         return x
 
-    def forward(self, x):
+    def forward(self, x,decode):
         """
         Generates the embedding and reconstruction of patches.
 
@@ -298,7 +299,10 @@ class SmallPatchEncoder(nn.Module):
             z (torch.tensor): The embedded patches.
         """
         z = self.encode(x)
-        x_rec = self.decode(z)
+        if decode:
+            x_rec = self.decode(z)
+        else:
+            x_rec = 0
         return x_rec, z
 
 class ImageEncoder(nn.Module):
@@ -326,7 +330,7 @@ class ImageEncoder(nn.Module):
         self.myo_encoder = SmallPatchEncoder(patch_size=64, num_layers=5, z_dim=768)
 
 
-    def forward(self, img, seg_ca, seg_hc, augment):
+    def forward(self, img, seg_ca, seg_hc, augment,decode):
         """
         Computes the embeddings embeddings and reconstructions for each class of patches.
 
@@ -373,8 +377,11 @@ class ImageEncoder(nn.Module):
         patches_myo = patches_myo.unsqueeze(1)
         patches_myo = patches_myo.float()
 
-        z_ca, recons_ca, patches_ca = encode_in_batches(self.ca_encoder, patches_ca, batch_size=16) 
-        z_aorta_tp, recon_aorta_tp, patches_aorta_tp = encode_in_batches(self.aorta_tp_encoder, patches_aorta_tp, batch_size=16)
+        z_ca, recons_ca, patches_ca = encode_in_batches(self.ca_encoder, patches_ca, batch_size=16,decode=decode) 
+        z_aorta_tp, recon_aorta_tp, patches_aorta_tp = encode_in_batches(self.aorta_tp_encoder, patches_aorta_tp, batch_size=16,decode=decode)
         z_myo, recons_myo, patches_myo = encode_in_batches(self.myo_encoder, patches_myo, batch_size=16)
 
-        return z_ca, z_aorta_tp, z_myo, recons_ca, recon_aorta_tp, recons_myo, patches_ca, patches_aorta_tp, patches_myo
+        if decode:
+            return z_ca, z_aorta_tp, z_myo, recons_ca, recon_aorta_tp, recons_myo, patches_ca, patches_aorta_tp, patches_myo
+        else: 
+            return z_ca, z_aorta_tp, z_myo
