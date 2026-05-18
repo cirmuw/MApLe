@@ -5,9 +5,8 @@ import time
 import torch
 import torch.nn as nn
 import numpy as np
-import torch.nn.functional as F
-from torch.utils.data import DataLoader
 from models.maple_fusion_model import FuseImagesReports3D
+from models.bert_subcluster import ClusterEmbedding
 
 
 def load_codebook_vectors(path_codebook:str):
