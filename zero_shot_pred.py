@@ -28,7 +28,7 @@ def predict(image:torch.tensor, seg_ca:torch.tensor, seg_hc: torch.tensor, model
     model.eval()
     model.to('cuda')
     with torch.no_grad():
-        z_ca, recon_ca, patches_ca, z_aorta_tp, recon_aorta_tp, patches_aorta_tp, z_myo, recon_myo, patches_myo = model.image_encoding(image, seg_ca, seg_hc, False)    
+        z_ca, z_aorta_tp, z_myo = model.image_encoding(image, seg_ca, seg_hc, False, False)    
         calc_proj = model.calc_projection(z_ca.unsqueeze(0).to('cuda'))
         sten_proj = model.stenosis_projection(z_ca.unsqueeze(0).to('cuda'))
         myo_proj = model.myo_projection(z_myo.unsqueeze(0).to('cuda'))
