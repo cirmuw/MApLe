@@ -7,6 +7,21 @@ import torch.nn as nn
 import numpy as np
 from models.maple_fusion_model import FuseImagesReports3D
 from models.bert_subcluster import ClusterEmbedding
+import yaml
+
+def load_yaml_dict(file_path):                                          
+    """
+    Loads a YAML file containing a dictionary.
+
+    Args:
+        file_path (str): Path to the JSON file.
+
+    Returns:
+        dict: Dictionary loaded from the JSON file.
+    """
+    with open(file_path, "r") as file:
+        dictionary = yaml.safe_load(file)
+    return dictionary
 
 
 def load_codebook_vectors(path_codebook:str):
