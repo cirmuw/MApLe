@@ -1,5 +1,5 @@
 Code repository for the 2026 MIDL paper
-# MApLe: Multi-instance Alignment of Diagnostic Reports and Large Medical Images
+# MApLe: Multi-instance Alignment of Diagnostic Reports and Large Medical Images (https://arxiv.org/abs/2604.13970)
 
 MApLe (Multi-instance Alignment of Diagnostic Reports and Large Medical Images) is a multi-task, multi-instance vision language alignment approach. It disentangles the concepts of anatomical region and diagnostic finding, and links local image information to sentences in a patch-wise approach. The method consists of a text embedding trained to capture anatomy and diagnostic concepts in sentences, a patch-wise image encoder conditioned on anatomical structures, and a multi-instance alignment of these representations. 
 
